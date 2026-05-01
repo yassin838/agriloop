@@ -112,18 +112,13 @@ COMPTES DE DEMONSTRATION
 
 Apres execution de database/reset.php :
 
-Acheteur :
-email : acheteur@agriloop.tn
-mot de passe : Acheteur123!
-
-Agriculteur :
-email : agriculteur@agriloop.tn
-mot de passe : Farmer123!
-
-Administrateur :
-email : admin.agriloop@agriloop.tn
-mot de passe : AgriloopAdmin2026!
+Le script genere des mots de passe aleatoires uniques et les affiche une seule
+fois dans le terminal. Enregistrez-les de maniere securisee. Aucun mot de passe
+de compte n'est fourni dans le depot.
 
 Le compte acheteur peut envoyer une demande d'association.
 Le compte agriculteur ne peut pas envoyer une demande d'association.
-Seul le compte administrateur peut ouvrir les pages du back-office.
+Les acheteurs peuvent modifier ou annuler leurs associations et les agriculteurs
+peuvent modifier ou annuler leurs dons en attente. L'administrateur peut
+uniquement accepter les associations en attente, confirmer les dons en attente
+ou supprimer ces enregistrements; il ne peut pas modifier leurs donnees.

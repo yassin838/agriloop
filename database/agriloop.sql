@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS association (
     responsable VARCHAR(150) NOT NULL,
     statut ENUM('en_attente', 'active', 'inactive') NOT NULL DEFAULT 'en_attente',
     id_user INT UNSIGNED NULL,
+    besoin_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    capacite_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    objectif_mensuel_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_association_email (email),
@@ -36,16 +39,33 @@ CREATE TABLE IF NOT EXISTS association (
         ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS association_besoin (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    id_association INT UNSIGNED NOT NULL,
+    produit VARCHAR(100) NOT NULL,
+    quantite_demandee_kg DECIMAL(10,2) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_association_besoin_produit (id_association, produit),
+    CONSTRAINT fk_association_besoin_association
+        FOREIGN KEY (id_association) REFERENCES association(id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS don (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     quantite FLOAT NOT NULL,
+    produit VARCHAR(100) NOT NULL DEFAULT 'Non precise',
     date_retrait DATE NOT NULL,
+    date_consommation DATE NULL,
     remarque TEXT NULL,
-    statut ENUM('en_attente', 'confirme', 'annule') NOT NULL DEFAULT 'en_attente',
+    statut ENUM('en_attente', 'confirme', 'annule', 'expire') NOT NULL DEFAULT 'en_attente',
     id_association INT UNSIGNED NOT NULL,
     id_user INT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_don_statut_date_retrait (statut, date_retrait),
+    KEY idx_don_assoc_produit_statut_retrait (id_association, produit, statut, date_retrait),
     CONSTRAINT fk_don_association
         FOREIGN KEY (id_association) REFERENCES association(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,

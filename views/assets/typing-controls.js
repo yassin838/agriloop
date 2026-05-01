@@ -24,4 +24,14 @@ document.addEventListener('DOMContentLoaded', () => {
             field.removeAttribute('aria-invalid');
         });
     });
+
+    const dateRetrait = document.querySelector('#date_retrait');
+    const dateConsommation = document.querySelector('#date_consommation');
+    if (dateRetrait && dateConsommation) {
+        const updateDateConsommationMinimum = () => {
+            dateConsommation.min = dateRetrait.value || dateRetrait.min;
+        };
+        updateDateConsommationMinimum();
+        dateRetrait.addEventListener('input', updateDateConsommationMinimum);
+    }
 });

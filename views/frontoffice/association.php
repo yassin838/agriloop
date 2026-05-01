@@ -5,12 +5,35 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../config/session.php';
 
 require_once __DIR__ . '/../../controller/AssociationController.php';
+require_once __DIR__ . '/../../controller/AssociationBesoinController.php';
 
-$currentUser = $_SESSION['user'] ?? null;
+$currentUser = activeSessionUser();
 $canRegisterAssociation = $currentUser !== null
     && ($currentUser['role'] ?? '') === 'acheteur';
+$dashboardUrl = match ($currentUser['role'] ?? '') {
+    'administrateur' => '../backoffice/dashboard.php',
+    'agriculteur' => '../backoffice/dons-agriculteur.php',
+    'acheteur' => '../backoffice/associations-acheteur.php',
+    default => null,
+};
 
 $controller = new AssociationController(Association::createWithDatabase());
+$activeAssociations = [];
+$needsByAssociation = [];
+if ($canRegisterAssociation) {
+    foreach ($controller->index() as $association) {
+        if ($association['statut'] === 'active') {
+            $activeAssociations[] = $association;
+        }
+    }
+
+    $needsController = new AssociationBesoinController(AssociationBesoin::createWithDatabase());
+    foreach ($needsController->activeWithProgress() as $need) {
+        if ($need['id'] !== null) {
+            $needsByAssociation[(int) $need['association_id']][] = $need;
+        }
+    }
+}
 $errors = [];
 $old = [
     'nom' => '',
@@ -19,6 +42,8 @@ $old = [
     'telephone' => '',
     'email' => '',
     'responsable' => '',
+    'produit_demande' => '',
+    'quantite_demandee_kg' => '',
 ];
 
 if (empty($_SESSION['csrf_token'])) {
@@ -71,11 +96,12 @@ function eAssociation(mixed $value): string
         <a class="brand" href="../../index.php"><span class="brand-mark"></span>AgriLoop</a>
         <nav class="main-nav" aria-label="Navigation utilisateur">
             <a href="../../index.php">Accueil</a>
-            <a href="#offres">Offres</a>
+            <a href="association.php">Associations</a>
             <a href="don.php">Dons</a>
-            <a href="#parcelles">Parcelles</a>
-            <a href="#avis">Avis</a>
+            <a href="classement-eco.php">Eco-ranking</a>
             <?php if ($currentUser): ?>
+                <a href="<?= eAssociation($dashboardUrl) ?>">Mon espace</a>
+                <a href="profil.php">Mon profil</a>
                 <a href="logout.php">Deconnexion (<?= eAssociation($currentUser['role']) ?>)</a>
             <?php else: ?>
                 <a href="login.php">Connexion</a>
@@ -90,10 +116,12 @@ function eAssociation(mixed $value): string
             <a href="../../index.php">Accueil</a>
             <a class="active" href="association.php">Associations</a>
             <a href="don.php">Dons</a>
-            <a href="register.php">Inscription</a>
             <?php if ($currentUser): ?>
+                <a href="<?= eAssociation($dashboardUrl) ?>">Mon back-office</a>
+                <a href="profil.php">Mon profil</a>
                 <a href="logout.php">Deconnexion</a>
             <?php else: ?>
+                <a href="register.php">Inscription</a>
                 <a href="login.php">Connexion</a>
             <?php endif; ?>
         </aside>
@@ -105,6 +133,64 @@ function eAssociation(mixed $value): string
                 <p class="subtitle">Les informations seront examinees par l'administrateur.</p>
             </div>
         </div>
+
+        <?php if ($canRegisterAssociation): ?>
+            <section class="admin-panel" style="margin-bottom:20px;padding:20px;">
+                <div class="admin-panel-head" style="padding:0 0 16px;">
+                    <div>
+                        <h2>Objectifs, capacites et besoins des associations</h2>
+                        <p class="subtitle">Suivi des associations actives, visible pour les acheteurs.</p>
+                    </div>
+                </div>
+                <?php if (!$activeAssociations): ?>
+                    <p class="empty" style="padding:24px;text-align:center;">Aucune association active pour le moment.</p>
+                <?php endif; ?>
+                <div class="stats-grid">
+                    <?php foreach ($activeAssociations as $association): ?>
+                        <?php
+                            $goal = (float) $association['objectif_mensuel_kg'];
+                            $goalReceived = (float) $association['objectif_mensuel_recu_kg'];
+                            $goalPercent = $goal > 0 ? (int) round(($goalReceived / $goal) * 100) : 0;
+                            $goalBar = min(100, max(0, $goalPercent));
+                            $capacity = (float) $association['capacite_kg'];
+                            $capacityUsed = (float) $association['capacite_mensuelle_utilisee_kg'];
+                            $capacityRemaining = max(0, $capacity - $capacityUsed);
+                        ?>
+                        <article class="stat-card">
+                            <p><?= eAssociation($association['nom']) ?> · <?= eAssociation($association['ville']) ?></p>
+                            <strong><?= number_format($goalPercent, 0, ',', ' ') ?> %</strong>
+                            <small>Objectif mensuel : <?= number_format($goalReceived, 1, ',', ' ') ?> / <?= number_format($goal, 1, ',', ' ') ?> kg reçus</small>
+                            <?php if ($goal > 0): ?>
+                                <div class="association-progress" role="progressbar" aria-label="Progression de l'objectif mensuel de <?= eAssociation($association['nom']) ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $goalBar ?>">
+                                    <span style="width: <?= $goalBar ?>%"></span>
+                                </div>
+                            <?php endif; ?>
+                            <small>Capacité du mois : <?= number_format($capacityRemaining, 1, ',', ' ') ?> kg restants sur <?= number_format($capacity, 1, ',', ' ') ?> kg</small>
+                            <?php if (!empty($needsByAssociation[(int) $association['id']])): ?>
+                                <div class="table-wrap" style="padding:12px 0 0;">
+                                    <table>
+                                        <thead><tr><th>Produit demandé</th><th>Reçu</th><th>Réservé</th><th>Besoin restant</th></tr></thead>
+                                        <tbody>
+                                        <?php foreach ($needsByAssociation[(int) $association['id']] as $need): ?>
+                                            <?php $remainingNeed = max(0, (float) $need['quantite_demandee_kg'] - (float) $need['quantite_recue_kg'] - (float) $need['quantite_reservee_kg']); ?>
+                                            <tr>
+                                                <td><?= eAssociation($need['produit']) ?></td>
+                                                <td><?= number_format((float) $need['quantite_recue_kg'], 1, ',', ' ') ?> kg</td>
+                                                <td><?= number_format((float) $need['quantite_reservee_kg'], 1, ',', ' ') ?> kg</td>
+                                                <td><?= number_format($remainingNeed, 1, ',', ' ') ?> / <?= number_format((float) $need['quantite_demandee_kg'], 1, ',', ' ') ?> kg</td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php else: ?>
+                                <small>Aucun besoin produit publie.</small>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+        <?php endif; ?>
 
         <?php if ($flash): ?>
             <div class="alert <?= eAssociation($flash['type']) ?>" role="alert">
@@ -131,7 +217,7 @@ function eAssociation(mixed $value): string
             </article>
         <?php else: ?>
         <article class="card" style="max-width:900px;padding:24px;">
-            <form class="form-grid" method="post" novalidate>
+            <form class="form-grid" method="post">
                 <input type="hidden" name="csrf_token" value="<?= eAssociation($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="action" value="create">
 
@@ -165,7 +251,7 @@ function eAssociation(mixed $value): string
 
                 <div class="field">
                     <label for="telephone">Telephone <span>*</span></label>
-                    <input id="telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" required value="<?= eAssociation($old['telephone']) ?>">
+                    <input id="telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" pattern="\+?[0-9][0-9 .-]{7,29}" required value="<?= eAssociation($old['telephone']) ?>">
                     <?php if (isset($errors['telephone'])): ?><small class="field-error"><?= eAssociation($errors['telephone']) ?></small><?php endif; ?>
                 </div>
 
@@ -179,6 +265,18 @@ function eAssociation(mixed $value): string
                     <label for="responsable">Responsable <span>*</span></label>
                     <input id="responsable" name="responsable" type="text" minlength="3" maxlength="150" required value="<?= eAssociation($old['responsable']) ?>">
                     <?php if (isset($errors['responsable'])): ?><small class="field-error"><?= eAssociation($errors['responsable']) ?></small><?php endif; ?>
+                </div>
+
+                <div class="field">
+                    <label for="produit_demande">Premier produit demande <span>*</span></label>
+                    <input id="produit_demande" name="produit_demande" type="text" minlength="2" maxlength="100" required placeholder="Ex. Pommes de terre" value="<?= eAssociation($old['produit_demande']) ?>">
+                    <?php if (isset($errors['produit_demande'])): ?><small class="field-error"><?= eAssociation($errors['produit_demande']) ?></small><?php endif; ?>
+                </div>
+
+                <div class="field">
+                    <label for="quantite_demandee_kg">Quantite demandee (kg) <span>*</span></label>
+                    <input id="quantite_demandee_kg" name="quantite_demandee_kg" type="number" min="0.1" max="1000000" step="0.1" required value="<?= eAssociation($old['quantite_demandee_kg']) ?>">
+                    <?php if (isset($errors['quantite_demandee_kg'])): ?><small class="field-error"><?= eAssociation($errors['quantite_demandee_kg']) ?></small><?php endif; ?>
                 </div>
 
                 <div class="form-actions field-full">

@@ -441,6 +441,26 @@ textarea:focus {
   background: #fff4d6;
 }
 
+.status.expire {
+  color: #805d11;
+  background: #fff4d6;
+}
+
+.association-progress {
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf0ee;
+}
+
+.association-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fc-green);
+}
+
 .icon-button {
   min-height: 32px;
   padding: 6px 9px;
@@ -789,5 +809,39 @@ textarea:focus {
 
   .admin-topbar {
     min-height: 72px;
+  }
+}
+
+.home-modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 18px;
+}
+
+.home-modules > .home-module-card {
+  width: auto;
+  min-width: 0;
+  flex: none;
+}
+
+.home-module-card .card-heading > div {
+  min-width: 0;
+}
+
+.home-module-card h2 {
+  overflow-wrap: anywhere;
+}
+
+.home-module-card > .button {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .home-modules {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
