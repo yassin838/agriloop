@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         if ($result['success']) {
             session_regenerate_id(true);
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             $_SESSION['user'] = [
                 'id' => (int) $result['user']['id'],
                 'nom' => $result['user']['nom'],
@@ -31,11 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'role' => $result['user']['role'],
             ];
 
-            if ($result['user']['role'] === 'administrateur') {
-                header('Location: ../backoffice/dashboard.php');
-            } else {
-                header('Location: ../../index.php');
-            }
+            header('Location: ../backoffice/dashboard.php');
             exit;
         }
         $errors = $result['errors'];
@@ -80,7 +77,7 @@ function eLogin(mixed $value): string
         <?php if (isset($errors['identifiants'])): ?><div class="alert error"><?= eLogin($errors['identifiants']) ?></div><?php endif; ?>
         <?php if (isset($errors['csrf'])): ?><div class="alert error"><?= eLogin($errors['csrf']) ?></div><?php endif; ?>
         <article class="card" style="max-width:520px;padding:24px;">
-            <form class="form-grid" method="post" novalidate>
+            <form class="form-grid" method="post">
                 <input type="hidden" name="csrf_token" value="<?= eLogin($_SESSION['csrf_token']) ?>">
                 <div class="field field-full"><label for="email">Email *</label><input id="email" name="email" type="email" autocomplete="email" required></div>
                 <div class="field field-full"><label for="mot_de_passe">Mot de passe *</label><input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required></div>

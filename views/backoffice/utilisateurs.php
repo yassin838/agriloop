@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/session.php';
 
-if (!isset($_SESSION['user']) || ($_SESSION['user']['role'] ?? '') !== 'administrateur') {
+$currentUser = activeSessionUser();
+if (!$currentUser || ($currentUser['role'] ?? '') !== 'administrateur') {
     header('Location: ../frontoffice/login.php');
     exit;
 }
@@ -14,7 +15,6 @@ require_once __DIR__ . '/../../model/Utilisateur.php';
 
 $controller = new UtilisateurController(Utilisateur::createWithDatabase());
 $errors = [];
-$editing = null;
 $old = [
     'nom' => '',
     'prenom' => '',
@@ -28,7 +28,7 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$currentUserId = (int) ($_SESSION['user']['id'] ?? 0);
+$currentUserId = (int) $currentUser['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? ''))) {
@@ -48,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         $errors = $result['errors'];
+        $old = array_merge($old, array_intersect_key($_POST, $old));
     } elseif ($action === 'set_active') {
         $active = (string) ($_POST['active'] ?? '') === '1';
         $result = $controller->setActive($id, $active, $currentUserId);
@@ -57,21 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: utilisateurs.php');
         exit;
     } elseif ($action === 'update') {
-        $result = $controller->update($id, $_POST, $currentUserId);
-        if ($result['success']) {
-            $updated = $controller->find($id);
-            if ($updated && $id === $currentUserId) {
-                $_SESSION['user']['nom'] = $updated['nom'];
-                $_SESSION['user']['prenom'] = $updated['prenom'];
-                $_SESSION['user']['email'] = $updated['email'];
-                $_SESSION['user']['role'] = $updated['role'];
-            }
-            $_SESSION['flash'] = ['type' => 'success', 'message' => 'Utilisateur modifie.'];
-            header('Location: utilisateurs.php');
-            exit;
-        }
-        $errors = $result['errors'];
-        $editing = $controller->find($id);
+        $_SESSION['flash'] = ['type' => 'error', 'message' => 'La modification des utilisateurs est interdite dans le back-office.'];
+        header('Location: utilisateurs.php');
+        exit;
     } elseif ($action === 'delete') {
         $result = $controller->delete($id, $currentUserId);
         $_SESSION['flash'] = $result['success']
@@ -82,22 +71,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$editId = (int) ($_GET['edit'] ?? 0);
-if ($editing === null && $editId > 0) {
-    $editing = $controller->find($editId);
-}
-if ($editing) {
-    $old = [
-        'nom' => (string) $editing['nom'],
-        'prenom' => (string) $editing['prenom'],
-        'email' => (string) $editing['email'],
-        'telephone' => (string) $editing['telephone'],
-        'ville' => (string) $editing['ville'],
-        'role' => (string) $editing['role'],
-    ];
-}
-
-$users = $controller->all();
+$filters = $controller->normalizeFilters($_GET);
+$users = $controller->all($filters);
+$stats = $controller->statistics($filters);
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
@@ -147,15 +123,17 @@ function eUser(mixed $value): string
                     <span class="card-icon">+</span>
                     <div><p class="eyebrow">Creation administrateur</p><h2>Ajouter un utilisateur</h2></div>
                 </div>
-                <form class="form-grid" method="post" novalidate>
+                <form class="form-grid" method="post">
                     <input type="hidden" name="csrf_token" value="<?= eUser($_SESSION['csrf_token']) ?>">
                     <input type="hidden" name="action" value="create">
                     <?php foreach (['nom', 'prenom', 'email', 'telephone', 'ville'] as $field): ?>
                         <div class="field">
                             <label for="create_<?= eUser($field) ?>"><?= eUser(ucfirst($field)) ?> *</label>
                             <input id="create_<?= eUser($field) ?>" name="<?= eUser($field) ?>"
-                                type="<?= $field === 'email' ? 'email' : 'text' ?>"
-                                maxlength="<?= $field === 'email' ? '180' : '100' ?>"
+                                type="<?= $field === 'email' ? 'email' : ($field === 'telephone' ? 'tel' : 'text') ?>"
+                                maxlength="<?= $field === 'email' ? '180' : ($field === 'telephone' ? '30' : '100') ?>"
+                                <?= in_array($field, ['nom', 'prenom'], true) ? 'minlength="2"' : '' ?>
+                                <?= $field === 'telephone' ? 'pattern="\+?[0-9][0-9 .-]{7,29}"' : '' ?>
                                 value="<?= eUser($old[$field]) ?>" required>
                             <?php if (isset($errors[$field])): ?><small class="field-error"><?= eUser($errors[$field]) ?></small><?php endif; ?>
                         </div>
@@ -180,64 +158,57 @@ function eUser(mixed $value): string
                 </form>
             </article>
 
-            <?php if ($editing): ?>
-                <article class="card" style="padding:20px;margin-bottom:20px;">
-                    <div class="card-heading">
-                        <span class="card-icon">U</span>
-                        <div><p class="eyebrow">Modification administrateur</p><h2><?= eUser($editing['prenom'] . ' ' . $editing['nom']) ?></h2></div>
-                    </div>
-                    <form class="form-grid" method="post" novalidate>
-                        <input type="hidden" name="csrf_token" value="<?= eUser($_SESSION['csrf_token']) ?>">
-                        <input type="hidden" name="action" value="update">
-                        <input type="hidden" name="id" value="<?= (int) $editing['id'] ?>">
-
-                        <?php foreach (['nom', 'prenom', 'email', 'telephone', 'ville'] as $field): ?>
-                            <div class="field">
-                                <label for="<?= eUser($field) ?>"><?= eUser(ucfirst($field)) ?> *</label>
-                                <input id="<?= eUser($field) ?>" name="<?= eUser($field) ?>"
-                                    type="<?= $field === 'email' ? 'email' : 'text' ?>"
-                                    maxlength="<?= $field === 'email' ? '180' : '100' ?>"
-                                    value="<?= eUser($old[$field]) ?>" required>
-                                <?php if (isset($errors[$field])): ?><small class="field-error"><?= eUser($errors[$field]) ?></small><?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-
-                        <div class="field">
-                            <label for="role">Role *</label>
-                            <select id="role" name="role" required>
-                                <?php foreach (['agriculteur' => 'Agriculteur', 'acheteur' => 'Acheteur', 'administrateur' => 'Administrateur'] as $value => $label): ?>
-                                    <option value="<?= $value ?>" <?= $old['role'] === $value ? 'selected' : '' ?>><?= $label ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <?php if (isset($errors['role'])): ?><small class="field-error"><?= eUser($errors['role']) ?></small><?php endif; ?>
-                        </div>
-                        <div class="field">
-                            <label for="mot_de_passe">Nouveau mot de passe</label>
-                            <input id="mot_de_passe" name="mot_de_passe" type="password" minlength="8" autocomplete="new-password">
-                            <?php if (isset($errors['mot_de_passe'])): ?><small class="field-error"><?= eUser($errors['mot_de_passe']) ?></small><?php endif; ?>
-                        </div>
-
-                        <div class="form-actions field-full">
-                            <a class="button neutral" href="utilisateurs.php">Annuler</a>
-                            <button class="button" type="submit">Modifier l'utilisateur</button>
-                        </div>
-                    </form>
-                </article>
-            <?php endif; ?>
-
+            <div class="stats-grid">
+                <article class="stat-card"><p>Utilisateurs filtres</p><strong><?= (int) ($stats['total'] ?? 0) ?></strong></article>
+                <article class="stat-card"><p>Actifs</p><strong><?= (int) ($stats['actifs'] ?? 0) ?></strong></article>
+                <article class="stat-card"><p>Inactifs</p><strong><?= (int) ($stats['inactifs'] ?? 0) ?></strong></article>
+                <article class="stat-card"><p>Agriculteurs</p><strong><?= (int) ($stats['agriculteurs'] ?? 0) ?></strong></article>
+                <article class="stat-card"><p>Acheteurs</p><strong><?= (int) ($stats['acheteurs'] ?? 0) ?></strong></article>
+                <article class="stat-card"><p>Administrateurs</p><strong><?= (int) ($stats['administrateurs'] ?? 0) ?></strong></article>
+            </div>
             <section class="admin-panel">
                 <div class="admin-panel-head">
-                    <div><h2>Tous les utilisateurs</h2><p class="subtitle">Consultation, modification, rôles et suppression.</p></div>
+                    <div><h2>Historique des utilisateurs</h2><p class="subtitle">Recherche, filtres et tri des comptes inscrits.</p></div>
+                    <form class="filter-form" method="get">
+                        <label for="q" class="eyebrow">Recherche</label>
+                        <input id="q" name="q" type="search" maxlength="100" placeholder="Nom, email, ville..." value="<?= eUser($filters['q']) ?>">
+                        <label for="role" class="eyebrow">Role</label>
+                        <select id="role" name="role">
+                            <option value="">Tous les roles</option>
+                            <?php foreach (['agriculteur' => 'Agriculteur', 'acheteur' => 'Acheteur', 'administrateur' => 'Administrateur'] as $value => $label): ?>
+                                <option value="<?= eUser($value) ?>" <?= $filters['role'] === $value ? 'selected' : '' ?>><?= eUser($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <label for="actif" class="eyebrow">Etat</label>
+                        <select id="actif" name="actif">
+                            <option value="">Tous les etats</option>
+                            <option value="actif" <?= $filters['actif'] === 'actif' ? 'selected' : '' ?>>Actif</option>
+                            <option value="inactif" <?= $filters['actif'] === 'inactif' ? 'selected' : '' ?>>Desactive</option>
+                        </select>
+                        <label for="date_from" class="eyebrow">Inscrit du</label>
+                        <input id="date_from" name="date_from" type="date" value="<?= eUser($filters['date_from']) ?>">
+                        <label for="date_to" class="eyebrow">au</label>
+                        <input id="date_to" name="date_to" type="date" value="<?= eUser($filters['date_to']) ?>">
+                        <label for="sort" class="eyebrow">Trier par</label>
+                        <select id="sort" name="sort">
+                            <?php foreach (['created_desc' => 'Plus recents', 'created_asc' => 'Plus anciens', 'name_asc' => 'Nom A-Z', 'name_desc' => 'Nom Z-A', 'email_asc' => 'Email A-Z', 'role_asc' => 'Role'] as $value => $label): ?>
+                                <option value="<?= eUser($value) ?>" <?= $filters['sort'] === $value ? 'selected' : '' ?>><?= eUser($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button class="button secondary" type="submit">Filtrer</button>
+                        <a class="button neutral" href="utilisateurs.php">Effacer</a>
+                    </form>
                 </div>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>Utilisateur</th><th>Email</th><th>Telephone</th><th>Ville</th><th>Role</th><th>Etat</th><th>Actions</th></tr></thead>
+                        <thead><tr><th>Inscrit le</th><th>Utilisateur</th><th>Email</th><th>Telephone</th><th>Ville</th><th>Role</th><th>Etat</th><th>Actions</th></tr></thead>
                         <tbody>
                         <?php if (!$users): ?>
-                            <tr><td colspan="7" class="empty">Aucun utilisateur.</td></tr>
+                            <tr><td colspan="8" class="empty">Aucun utilisateur ne correspond aux filtres.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($users as $user): ?>
                             <tr>
+                                <td><?= !empty($user['created_at']) ? date('d/m/Y', strtotime($user['created_at'])) : '—' ?></td>
                                 <td><strong><?= eUser($user['prenom'] . ' ' . $user['nom']) ?></strong><small>#<?= (int) $user['id'] ?></small></td>
                                 <td><?= eUser($user['email']) ?></td>
                                 <td><?= eUser($user['telephone']) ?></td>
@@ -245,7 +216,6 @@ function eUser(mixed $value): string
                                 <td><span class="status <?= eUser($user['role']) ?>"><?= eUser($user['role']) ?></span></td>
                                 <td><span class="status <?= ((int) ($user['actif'] ?? 1) === 1) ? 'active' : 'inactive' ?>"><?= ((int) ($user['actif'] ?? 1) === 1) ? 'Actif' : 'Desactive' ?></span></td>
                                 <td class="admin-actions">
-                                    <a class="icon-button" href="?edit=<?= (int) $user['id'] ?>">Modifier</a>
                                     <?php if ((int) $user['id'] !== $currentUserId): ?>
                                         <form method="post">
                                             <input type="hidden" name="csrf_token" value="<?= eUser($_SESSION['csrf_token']) ?>">

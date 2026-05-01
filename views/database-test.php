@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/Database.php';
 
+$remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+if (!in_array($remoteAddress, ['127.0.0.1', '::1'], true)) {
+    http_response_code(404);
+    exit;
+}
+
 $status = 'error';
 $message = '';
 $details = [];
@@ -22,10 +28,8 @@ try {
         'tables' => $tables,
     ];
 } catch (Throwable $exception) {
+    error_log('AgriLoop database diagnostic failed: ' . $exception->getMessage());
     $message = 'Impossible de se connecter a MySQL.';
-    $details = [
-        'message_technique' => $exception->getMessage(),
-    ];
 }
 ?>
 <!doctype html>

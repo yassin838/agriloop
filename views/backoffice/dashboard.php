@@ -4,9 +4,22 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/session.php';
 
-if (!isset($_SESSION['user']) || ($_SESSION['user']['role'] ?? '') !== 'administrateur') {
+$currentUser = activeSessionUser();
+if (!$currentUser) {
     header('Location: ../frontoffice/login.php');
     exit;
+}
+if (($currentUser['role'] ?? '') === 'agriculteur') {
+    header('Location: dons-agriculteur.php');
+    exit;
+}
+if (($currentUser['role'] ?? '') === 'acheteur') {
+    header('Location: associations-acheteur.php');
+    exit;
+}
+if (($currentUser['role'] ?? '') !== 'administrateur') {
+    http_response_code(403);
+    exit('Acces refuse.');
 }
 
 require_once __DIR__ . '/../../controller/AssociationController.php';
@@ -80,7 +93,7 @@ function eDashboard(mixed $value): string
                         <span class="card-icon">U</span>
                         <div><p class="eyebrow">Administration</p><h2>Utilisateurs</h2></div>
                     </div>
-                    <p>Créer, consulter, modifier les rôles et supprimer les utilisateurs.</p>
+                    <p>Créer, consulter, activer, désactiver ou supprimer des utilisateurs.</p>
                     <a class="button" href="utilisateurs.php">Gerer les utilisateurs</a>
                 </article>
 
@@ -89,7 +102,7 @@ function eDashboard(mixed $value): string
                         <span class="card-icon">A</span>
                         <div><p class="eyebrow">Administration</p><h2>Associations</h2></div>
                     </div>
-                    <p>Accepter, modifier ou supprimer les demandes d'association des acheteurs.</p>
+                    <p>Consulter, accepter les demandes ou supprimer les associations.</p>
                     <a class="button" href="associations.php">Gerer les associations</a>
                 </article>
 
@@ -98,7 +111,7 @@ function eDashboard(mixed $value): string
                         <span class="card-icon">D</span>
                         <div><p class="eyebrow">Administration</p><h2>Dons</h2></div>
                     </div>
-                    <p>Consulter, confirmer, annuler, modifier ou supprimer les dons des agriculteurs.</p>
+                    <p>Consulter, confirmer les dons en attente ou les supprimer.</p>
                     <a class="button" href="dons.php">Gerer les dons</a>
                 </article>
             </section>

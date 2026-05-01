@@ -1,8 +1,9 @@
 AGRILOOP - INSTALLATION ET UTILISATION DU MODULE DONS / ASSOCIATIONS
 
 IMPORTANT
-Ce module est celui d'Amri Med Yassine. Il ne contient volontairement que
-les tables association, offre (minimum pour la jointure) et don.
+Le module Association/Don utilise les tables utilisateur, association,
+association_besoin et don. Les dons sont lies a une association et a un
+agriculteur; aucune table "offre" n'est necessaire pour cette jointure.
 
 1. DEMARRER XAMPP
 
@@ -16,24 +17,38 @@ C:\xampp\php\php.exe
 
 2. CREER LA BASE ET LES TABLES
 
-Ouvrez PowerShell dans C:\xampp\htdocs\agriloop puis executez :
+Pour preparer une base de demonstration vide, ouvrez PowerShell dans
+C:\xampp\htdocs\agriloop puis executez :
 
-C:\xampp\php\php.exe database\install.php
+C:\xampp\php\php.exe database\reset.php
 
-Le script installe la base "agriloop", les tables "association", "offre"
-et "don", puis ajoute des associations et offres de demonstration.
+Le script affiche un avertissement et demande de saisir RESET. Il supprime
+integralement la base selectionnee, recree le schema et prepare les comptes de
+demonstration avec des mots de passe aleatoires imprimes une seule fois dans le
+terminal. Enregistrez-les de maniere securisee. Ne le lancez pas si la base
+contient des donnees a conserver.
 
-La configuration de connexion se trouve dans :
-config\Database.php
+database\install.php cree le schema et les associations de demonstration,
+mais ne cree pas de comptes utilisateur.
 
-Valeurs locales par defaut :
-- serveur : 127.0.0.1
-- utilisateur : root
-- mot de passe : vide
-- base : agriloop
+La connexion de l'application est configuree dans config.php. Les scripts
+reset.php, install.php et l'application acceptent les variables AGRILOOP_DB_HOST,
+AGRILOOP_DB_PORT, AGRILOOP_DB_NAME, AGRILOOP_DB_USER et AGRILOOP_DB_PASSWORD.
 
-Si votre MySQL utilise un mot de passe ou un port different, modifiez
-uniquement config\Database.php et database\install.php.
+Si la base existe deja et ne contient pas encore la date de consommation,
+ajouter la colonne sans reinitialiser les donnees avec :
+
+C:\xampp\php\php.exe database\migrate_date_consommation.php
+
+Ajouter les champs de besoins/capacite des associations, le statut d'expiration
+et l'index necessaire sans reinitialiser les donnees existantes :
+
+C:\xampp\php\php.exe database\migrate_donation_features.php
+
+Ajouter l'objectif mensuel, le produit des dons, le registre des besoins et
+les index de suivi :
+
+C:\xampp\php\php.exe database\migrate_association_features.php
 
 3. ACCES AUX PAGES
 
@@ -46,26 +61,90 @@ http://localhost/agriloop/views/frontoffice/association.php
 Don :
 http://localhost/agriloop/views/frontoffice/don.php
 
+Tableau de bord agriculteur :
+http://localhost/agriloop/views/backoffice/dons-agriculteur.php
+
+Tableau de bord acheteur :
+http://localhost/agriloop/views/backoffice/associations-acheteur.php
+
 Back-office des dons :
 http://localhost/agriloop/views/backoffice/dons.php
 
 4. TESTER LE CRUD
 
 Associations :
-- creer une association dans le formulaire ;
-- retourner dans le tableau pour modifier ou supprimer ;
-- verifier les messages de succes ;
+- se connecter comme acheteur et creer une association dans le formulaire en
+  indiquant son premier produit demande et la quantite souhaitee ;
+- verifier que le produit et sa quantite apparaissent dans le tableau de bord
+  acheteur, avec le statut de la demande ;
+- modifier ou annuler une association depuis son tableau de bord, modifier ou
+  ajouter ses besoins produits, et configurer son objectif/capacite mensuels ;
+- se connecter comme administrateur et verifier qu'il peut seulement accepter
+  les demandes en attente ou supprimer l'association ;
+- depuis le tableau de bord acheteur, definir plusieurs demandes (par exemple
+  100 kg de pommes de terre) et verifier les quantites recues, reservees et restantes ;
+- verifier que la progression mensuelle compte les dons confirmes et que les
+  dons en attente sont reserves sans etre comptes comme reçus ;
+- verifier qu'une capacite mensuelle ne peut pas etre diminuee sous les dons
+  confirmes ou en attente du mois courant ou d'un mois futur ;
+- verifier les messages de succes et les validations ;
 - essayer un email deja utilise pour tester la validation ;
+- essayer de soumettre le formulaire sans etre connecte comme acheteur ;
+  l'enregistrement doit etre refuse ;
 - essayer de supprimer une association ayant des dons : l'action doit etre
   refusee pour proteger la jointure.
 
 Dons :
-- creer un don avec une association et une offre ;
-- modifier un don ;
-- supprimer un don ;
-- ouvrir le back-office ;
-- confirmer ou annuler un don ;
-- utiliser le filtre par statut.
+- se connecter comme agriculteur, choisir un produit demande et une association
+  destinataire, puis proposer un don ; verifier aussi la repartition automatique
+  en laissant cette option selectionnee ;
+- ouvrir le tableau de bord agriculteur et verifier que l'historique ne contient
+  que ses propres dons ;
+- modifier un don en attente et l'annuler ; verifier qu'un don confirme, annule
+  ou expire ne peut pas etre modifie par l'agriculteur ;
+- se connecter comme administrateur et verifier qu'il peut seulement confirmer
+  un don en attente ou le supprimer ;
+- utiliser la recherche, les filtres, le tri par dates/quantite/produit, puis
+  verifier les statistiques calculees sur les resultats dans les tableaux de
+  bord agriculteur et administrateur ;
+- tester les filtres, le tri et les statistiques dans les historiques
+  association/acheteur et utilisateurs/administrateur ;
+- exporter la meme selection en PDF depuis le back-office ;
+- essayer une repartition dont la quantite depasse les capacites disponibles :
+  aucun enregistrement partiel ne doit rester.
+- essayer une quantite nulle, une date de retrait passee et une date de
+  consommation anterieure au retrait ; le serveur doit refuser ces donnees.
+- verifier qu'une association inactive n'est jamais destinataire d'une
+  repartition.
+- essayer de proposer un don sans le role agriculteur et une date de
+  consommation anterieure au retrait ; les deux saisies doivent etre refusees.
+
+Avant le test de repartition, se connecter comme administrateur, definir au
+moins un besoin par produit pour une association active et saisir sa capacite
+mensuelle. Le produit saisi par l'agriculteur doit correspondre a un besoin
+actif; les besoins et capacites disponibles doivent couvrir la quantité.
+
+Expiration automatique :
+- un don en attente expire lorsque sa date de retrait est passee ;
+- les pages d'historique mettent a jour les statuts a leur ouverture ;
+- pour une execution quotidienne independante des visites, creer une tache
+  Windows quotidienne lancant C:\xampp\php\php.exe avec l'argument
+  C:\xampp\htdocs\agriloop\database\expire_pending_donations.php.
+
+Utilisateurs :
+- essayer un email mal forme ou deja utilise ; l'inscription doit etre refusee ;
+- essayer de s'inscrire avec le role administrateur ; seuls les roles
+  acheteur et agriculteur sont permis dans l'inscription publique.
+
+EcoPoints, reputation et classement :
+- proposer un don, puis le confirmer comme administrateur : 1 EcoPoint doit
+  etre ajoute par kilogramme confirme ;
+- annuler un autre don : il ne rapporte pas d'EcoPoints et fait baisser la
+  reputation selon la formule dons confirmes / (confirmes + annules) x 100 ;
+- verifier le rang et les indicateurs sur le profil agriculteur ;
+- ouvrir views/frontoffice/classement-eco.php et verifier le tri par EcoPoints,
+  puis reputation.
+- verifier que la date de consommation est le jour du retrait ou apres.
 
 Les controles de saisie sont verifies a deux niveaux :
 - navigateur : required, type email, nombre, date, telephone ;
@@ -79,7 +158,7 @@ http://localhost/phpmyadmin
 
 Dans le menu de gauche :
 1. Cliquez sur "agriloop".
-2. Cliquez sur "association", "offre" ou "don".
+2. Cliquez sur "utilisateur", "association", "association_besoin" ou "don".
 3. Cliquez sur "Afficher" pour voir les lignes.
 
 Jointure visible a executer dans l'onglet SQL :
@@ -87,6 +166,7 @@ Jointure visible a executer dans l'onglet SQL :
 SELECT d.id,
        d.quantite,
        d.date_retrait,
+       d.date_consommation,
        d.statut,
        a.nom AS association,
        a.responsable
@@ -98,6 +178,7 @@ Verifier la structure et les cles :
 
 SHOW TABLES;
 DESCRIBE association;
+DESCRIBE association_besoin;
 DESCRIBE don;
 
 Voir les cles étrangères :
@@ -111,44 +192,78 @@ Exemple de verification :
 - créez un don lie a cette association ;
 - ouvrez la table association et cherchez "Association Test" ;
 - ouvrez la table don et vérifiez id_association ;
+- vérifiez les dates de retrait et de consommation ;
 - executez la jointure SQL ci-dessus ;
-- l'association et l'offre doivent apparaitre sur une meme ligne.
+- l'association et l'agriculteur doivent apparaitre sur une meme ligne.
 
 7. STRUCTURE DU MODULE
 
+config.php
+- parametres de connexion PDO, surchargeables avec les variables AGRILOOP_DB_*.
+
 config\Database.php
-- connexion PDO unique a MySQL.
+- facade qui reutilise la connexion PDO configuree dans config.php.
 
 model\Association.php
 - CRUD Association.
 
+model\AssociationBesoin.php
+- CRUD des besoins produit et calcul des quantites recues/reservees.
+
 model\Don.php
 - CRUD Don.
-- jointure avec Association et Offre.
+- jointure avec Association et Utilisateur, distribution par produit et
+  controle de capacite mensuelle.
 - statistiques.
 
 controller\AssociationController.php
 - validation des associations.
 - CSRF gere dans les pages.
 
+controller\AssociationBesoinController.php
+- validation et gestion des besoins produit.
+
 controller\DonController.php
 - validation des dons.
 - changement de statut.
 
 views\frontoffice\association.php
-- CRUD des associations cote interface.
+- formulaire de creation reserve a un acheteur.
 
 views\frontoffice\don.php
-- CRUD des dons cote interface.
+- formulaire de proposition reserve a un agriculteur.
 
 views\backoffice\dons.php
-- statistiques, filtres, confirmation, annulation et suppression.
+- historique, recherche, filtres, statistiques, export PDF, modification,
+  suppression, confirmation et annulation.
+
+views\backoffice\associations.php
+- lecture, objectifs mensuels, progression, capacite restante, acceptation,
+  modification et suppression des associations.
+
+views\backoffice\association-besoins.php
+- gestion des besoins par produit et du suivi reçu/reserve/restant.
 
 database\agriloop.sql
 - creation des tables et donnees de demonstration.
 
 database\install.php
 - installation automatique en ligne de commande.
+
+database\migrate_date_consommation.php
+- ajoute la colonne date_consommation aux bases deja installees sans supprimer
+  les dons existants.
+
+database\migrate_donation_features.php
+- ajoute les champs de besoin/capacite, le statut expire et l'index associe
+  sans supprimer les donnees existantes.
+
+database\migrate_association_features.php
+- ajoute les objectifs mensuels et produits, cree le registre des besoins et
+  son index sans supprimer les donnees existantes.
+
+database\expire_pending_donations.php
+- script CLI a planifier pour l'expiration quotidienne des dons en attente.
 
 THEME FRESHCART
 

@@ -410,7 +410,8 @@ La version minimale doit permettre :
 - a un producteur de creer et gerer une offre ;
 - a une association de s'enregistrer ;
 - de proposer un don lie a une offre ;
-- a l'administrateur de consulter et modifier le statut des dons ;
+- a l'administrateur de consulter les dons, confirmer ceux en attente ou les
+  supprimer, sans modifier leurs informations ni leur statut autrement ;
 - a un utilisateur de laisser un avis ;
 - de signaler un avis ;
 - a un producteur d'ajouter une parcelle et une consommation d'eau ;

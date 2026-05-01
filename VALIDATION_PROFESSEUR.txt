@@ -29,23 +29,26 @@ Le module concerne :
 - don propose uniquement par un agriculteur ;
 - back-office reserve a l'administrateur.
 
-4. CRUD ASSOCIATION
+4. CRUD ASSOCIATION (LIEE AU DON)
 
 Operations disponibles :
-- create : formulaire acheteur ;
-- read : liste back-office ;
-- update : formulaire administrateur ;
-- delete : suppression administrateur ;
-- accept : changement du statut en active.
+- create : formulaire front-office par un acheteur ;
+- read : historique et tableau de bord de l'acheteur, liste administrateur ;
+- update : formulaire de l'acheteur proprietaire ;
+- delete : suppression par l'administrateur, si aucune cle etrangere de don ne l'interdit ;
+- accept : l'administrateur fait passer une demande en attente a active.
 
 5. CRUD DON
 
 Operations disponibles :
-- create : formulaire agriculteur ;
-- read : liste back-office ;
-- update : formulaire administrateur ;
-- delete : suppression administrateur ;
-- changement de statut : en_attente, confirme, annule.
+- create : formulaire front-office par un agriculteur ;
+- read : historique de l'agriculteur, liste administrateur et jointure vers
+  l'association destinataire ;
+- update/cancel : agriculteur proprietaire, uniquement tant que le don est en attente ;
+- confirm/delete : administrateur ; confirmation uniquement pour un don en attente ;
+- expiration : les dons en attente expirent apres la date de retrait.
+La relation est `don.id_association -> association.id`; les donnees saisies par
+l'utilisateur ne peuvent pas remplacer l'identifiant du compte connecte.
 
 6. CONTROLES HTML
 
@@ -92,17 +95,18 @@ Agriculteur :
 
 Administrateur :
 - peut ouvrir le tableau de bord ;
-- peut gerer les associations ;
-- peut accepter les associations ;
-- peut modifier ou supprimer les associations ;
-- peut gerer les dons ;
-- peut confirmer, annuler, modifier ou supprimer les dons.
+- peut consulter, accepter les demandes d'association en attente ou les
+  supprimer, sans modifier leurs informations ni leur statut apres acceptation ;
+- peut consulter, confirmer les dons en attente ou les supprimer, sans modifier
+  leurs informations ni les annuler.
+- ne gere pas les besoins produits : ils sont geres par l'acheteur proprietaire.
 
 9. BASE DE DONNEES
 
 Tables Yassine :
 - utilisateur
 - association
+- association_besoin
 - don
 
 Tables communes :
@@ -110,16 +114,15 @@ Tables communes :
 
 Relations :
 - association.id_user -> utilisateur.id
+- association_besoin.id_association -> association.id
 - don.id_association -> association.id
 - don.id_user -> utilisateur.id
 
 10. GIT
 
-La branche individuelle est :
-med-yassine-amri-dons-associations
-
-L'ancien nom yassine-amri-dons-associations ne doit pas etre conserve
-comme branche officielle.
+Verifier la branche active avec `git branch --show-current` avant de travailler.
+Garder les changements du module sur la branche de travail prevue par l'equipe
+et ne pas integrer directement dans `main` sans accord.
 
 Les fichiers communs restent sur main :
 - config.php
@@ -128,17 +131,143 @@ Les fichiers communs restent sur main :
 - template
 - authentification
 
-11. TESTS AVANT VALIDATION
+11. PARCOURS DE DEMONSTRATION AVANT VALIDATION
 
-1. php -l sur tous les fichiers PHP.
-2. Reset de la base.
-3. Inscription acheteur.
-4. Connexion acheteur.
-5. Demande association.
-6. Acceptance administrateur.
-7. Inscription agriculteur.
-8. Connexion agriculteur.
-9. Proposition don.
-10. Confirmation/annulation/modification/suppression en back-office.
-11. Verification des tables phpMyAdmin.
-12. Verification des branches Git.
+1. Verifier PHP avec `php -l` sur les fichiers modifies et ouvrir le site.
+2. Utiliser une base de test ou une sauvegarde; ne jamais reinitialiser une
+   base contenant des donnees a conserver.
+3. Se connecter comme acheteur, creer une association avec un besoin produit,
+   puis montrer l'association en attente dans son tableau de bord.
+4. Se connecter comme administrateur, accepter l'association, puis montrer
+   qu'aucun formulaire de modification n'est disponible pour l'administrateur.
+5. Se connecter comme acheteur et modifier ses coordonnees, son objectif, sa
+   capacite ou ses besoins; verifier le refus d'une capacite trop faible.
+6. Se connecter comme agriculteur, creer un don lie a l'association, avec un
+   produit, une quantite, une date de retrait et une date de consommation.
+7. Montrer le don et le nom de l'association via la jointure; modifier ou
+   annuler le don uniquement comme agriculteur et tant qu'il est en attente.
+8. Se connecter comme administrateur, confirmer le don, puis verifier qu'il
+   ne peut plus le modifier ou l'annuler.
+9. Tester le refus d'une quantite invalide, d'une date incoherente, d'un role
+   interdit et d'une repartition depassant les besoins/capacites.
+10. Montrer recherche, filtres, tri et statistiques dans les historiques.
+11. Verifier l'association et le don dans MySQL/phpMyAdmin sans supprimer de
+    donnees.
+12. Verifier branche et commits Git, puis actualiser le GitHub Project Board.
+
+12. CONSIGNES DE LA SEANCE NOTEE
+
+La validation porte sur le fonctionnement reel de deux entites reliees par
+une jointure, leurs formulaires et les premieres regles metier. Pour le
+module AgriLoop, les entites sont Association et Don :
+
+- association.id est reference par don.id_association ;
+- un don affiche le nom de l'association grace a une jointure SQL ;
+- les associations sont creees depuis le front-office par un acheteur ;
+- les dons sont proposes depuis le front-office par un agriculteur ;
+- le back-office permet a l'administrateur de consulter les associations et les
+  dons, d'accepter/confirmer les demandes en attente ou de les supprimer; les
+  formulaires de modification sont reserves a leurs proprietaires ;
+- tester les parcours dans les deux espaces et verifier les donnees et la
+  relation dans MySQL/phpMyAdmin.
+
+Les formulaires integres aux pages du projet doivent verifier la validite
+des donnees cote navigateur (attributs HTML5 et controles JavaScript) et
+cote serveur (validation PHP dans les controleurs). Les controles serveur
+restent obligatoires meme si le navigateur valide deja le formulaire.
+Verifier les champs obligatoires, formats, limites, identifiants lies et
+messages d'erreur/succes dans les templates front-office et back-office.
+
+Deux regles metier sont definies et testables pour chaque entite :
+
+Utilisateur :
+1. L'email doit etre valide et unique.
+2. L'inscription publique accepte uniquement les roles acheteur et
+   agriculteur ; la creation d'un compte administrateur est reservee a
+   l'administrateur depuis le back-office.
+
+Association :
+1. Seul un acheteur peut soumettre une association ; toute nouvelle
+   association commence avec le statut en_attente.
+2. L'email de l'association doit etre valide et unique.
+3. L'acheteur proprietaire definit l'objectif mensuel en kg; la progression
+   compte uniquement les dons confirmes du mois civil courant.
+4. La capacite d'accueil est mensuelle et compte les dons confirmes ainsi que
+   les dons en attente reserves pour le mois de retrait. Elle se renouvelle
+   chaque mois; une capacite ne peut pas etre reduite sous le volume d'un mois
+   en cours ou futur deja utilise/reserve.
+5. Les besoins sont definis par produit. Le suivi presente le demande, le reçu,
+   le reserve, le reste a recevoir et le reste encore distribuable. Un besoin
+   ne peut pas etre reduit sous les quantites reçues ou reservees.
+
+Don :
+1. Seul un agriculteur peut proposer un don ; tout nouveau don commence
+   avec le statut en_attente.
+2. Le don comporte un produit obligatoire, une quantite positive, une date de
+   retrait valide et non passee, et une date de consommation valide au jour du
+   retrait ou apres.
+3. Le don est reparti atomiquement entre les associations actives ayant un
+   besoin pour ce produit et une capacite mensuelle disponible. Si la
+   capacite totale est insuffisante, aucune allocation partielle n'est
+   enregistree.
+4. Un don encore en attente expire apres sa date de retrait. Le back-office
+   actualise les statuts a la consultation et le script CLI peut etre planifie
+   quotidiennement dans Windows Task Scheduler.
+5. L'historique permet recherche, filtres par statut et date, indicateurs
+   calcules selon les filtres et export PDF.
+
+L'acheteur et l'agriculteur gerent uniquement leurs propres enregistrements.
+L'administrateur assure la moderation : accepter une association en attente,
+confirmer un don en attente ou supprimer un enregistrement.
+
+Exigences techniques a respecter pendant la demonstration :
+
+- architecture MVC : modeles, controleurs, vues et configuration separes ;
+- POO pour les classes du domaine et les controleurs ;
+- PDO et requetes preparees pour les acces a la base ;
+- commits Git reguliers avec des messages qui decrivent chaque changement ;
+- mise a jour reguliere du GitHub Projects (Project Board) avec l'avancement.
+
+13. ABSENCE ET REPASSAGE
+
+- Toute absence a une seance de validation doit etre justifiee aupres de
+  l'administration.
+- Aucun repassage n'est organise sans validation prealable de la scolarite.
+- Les etudiants concernes doivent regulariser leur situation aupres du
+  service de scolarite avant de demander une seance de repassage.
+
+14. RECETTE A FAIRE AVANT LA SEANCE
+
+- [ ] Verifier les deux entites et leur cle etrangere/jointure.
+- [ ] Creer, consulter, modifier et supprimer les donnees via les interfaces
+      autorisees du front-office et du back-office.
+- [ ] Essayer des donnees valides et invalides et verifier les erreurs PHP
+      ainsi que les controles du navigateur.
+- [ ] Demonstrer les droits acheteur, agriculteur et administrateur.
+- [ ] Verifier les regles de statut, d'association active, de quantite et de date.
+- [ ] Renseigner besoins/capacites des associations, tester une repartition
+      couvrant plusieurs associations et tester le rejet sans capacite suffisante.
+- [ ] Configurer un objectif mensuel et verifier le pourcentage avec des dons
+      confirmes; configurer un besoin par produit et suivre le reste a recevoir.
+- [ ] Verifier la remise a zero de la capacite a la limite d'un mois civil et le
+      refus d'un don depassant la capacite mensuelle.
+- [ ] Tester l'expiration d'un don en attente avec une date de retrait passee,
+      les filtres/statistiques et l'export PDF.
+- [ ] Verifier le code avec php -l, puis tester le parcours complet sur la base.
+- [ ] Faire un commit Git significatif et actualiser la carte GitHub Projects.
+- [ ] Si absent, transmettre le justificatif a l'administration ; pour un
+      repassage, obtenir d'abord l'accord de la scolarite.
+
+15. ECOPOINTS, REPUTATION ET ECO-RANKING
+
+- 1 kg de don confirme rapporte 1 EcoPoint ; les dons en attente ou annules
+  ne rapportent pas de points.
+- Dans le schema actuel, le statut confirme represente un don realise.
+- Reputation = dons confirmes / (dons confirmes + dons annules) x 100.
+  Les dons en attente sont ignores et une activite nulle donne 0 %.
+- Le classement inclut les agriculteurs actifs et trie par EcoPoints
+  decroissants, puis par reputation decroissante.
+- Le profil affiche les EcoPoints, la reputation, le rang et les nombres de
+  dons confirmes/annules ; le classement est accessible publiquement.
+- Les scores sont calcules a partir des dons en base, sans colonnes de scores
+  pouvant diverger des donnees reelles.
